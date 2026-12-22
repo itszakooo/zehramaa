@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=f6a124a9-c8ec-486a-98be-fd14f7edfee1
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>I love you Zehrammm</title>
+<meta name="claude:search" content="An animated 3D flower built from 22,000 tiny copies of the phrase I love you, written in over a hundred languages. Words fly in, form a bud and stem, then bloom. Drag to turn it, pinch to zoom, tap a word to see its language. Pink petals and green leaves on near-black, with a light version.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,700;1,500&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0407;--ink:#ffe9ee;--soft:#c58e9d}
+:root.light{--bg:#fff3f5;--ink:#4a1023;--soft:#98566a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100dvh;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Figtree,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#count{position:fixed;left:20px;top:calc(18px + env(safe-area-inset-top));pointer-events:none;color:var(--soft);text-shadow:0 0 6px var(--bg),0 0 12px var(--bg)}
+#count b{display:block;font-size:30px;line-height:1.1;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#l{display:block;max-width:150px}
+#tools{position:fixed;right:14px;top:calc(14px + env(safe-area-inset-top));display:flex;gap:8px}
+button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--soft);background:color-mix(in srgb,var(--bg) 80%,transparent);color:var(--ink);font:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#end,#word{text-shadow:0 0 8px var(--bg),0 0 14px var(--bg);position:fixed;left:20px;right:20px;bottom:calc(28px + env(safe-area-inset-bottom));text-align:center;pointer-events:none;opacity:0;transition:opacity .9s}
+#end p,#word p{margin:0;font:italic 500 clamp(25px,5vw,38px)/1.15 "Cormorant Garamond",Georgia,serif;text-wrap:balance}
+#word p{font-style:normal;font-weight:700}
+#end small,#word small{display:block;margin-top:8px;font-size:14px;color:var(--soft)}
+.on{opacity:1!important}#word{transition-duration:.25s}
+#fail{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:30px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A flower made of the words I love you in many languages"></canvas>
+<div id="count"><b id="n">0</b><span id="l">times “I love you”</span></div>
+<div id="tools"><button id="theme">Light</button><button id="replay">Replay</button></div>
+<div id="end"><p id="msg"></p><small>Drag to turn it, pinch to zoom, tap a word</small></div>
+<div id="word" aria-live="polite"><p id="wt"></p><small id="wl"></small></div>
+<div id="fail">This flower needs WebGL and an internet connection to load. Try another browser.</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+{
+/* ============================================================
+1. CHANGE THESE: everything personal lives here
+============================================================ */
+const CONFIG = {
+  message: 'In every language, i love you Zehramm.',
+  words: 18000,
+  startLight: false,
+  dark:  { bg:'#0a0407', petalA:'#d62f36', petalB:'#ff9a94', leafA:'#2f9a66', leafB:'#a9f0c6', skin:'#5c1230', skinLeaf:'#123524', glow:'#ff8ee6', glowLeaf:'#6dffb8' },
+  light: { bg:'#fff3f5', petalA:'#7d0f35', petalB:'#e0527c', leafA:'#174f33', leafB:'#3f9163', skin:'#ffc6d5', skinLeaf:'#cfeedd', glow:'#d81b78', glowLeaf:'#15935a' }
+};
+
+/* ============================================================
+2. THE WORDS: [language, phrase]. Add or remove lines freely.
+============================================================ */
+const PHRASES = [
+  ['English','I love you'],['Hindi','मैं तुमसे प्यार करता हूँ'],['Gujarati','હું તને પ્રેમ કરું છું'],['Bengali','আমি তোমাকে ভালোবাসি'],
+  ['Punjabi','ਮੈਂ ਤੈਨੂੰ ਪਿਆਰ ਕਰਦਾ ਹਾਂ'],['Marathi','माझं तुझ्यावर प्रेम आहे'],['Tamil','நான் உன்னை காதலிக்கிறேன்'],
+  ['Telugu','నేను నిన్ను ప్రేమిస్తున్నాను'],
+  ['Kannada','ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ'],['Malayalam','ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു'],['Odia','ମୁଁ ତୁମକୁ ଭଲ ପାଏ'],
+  ['Assamese','মই তোমাক ভাল পাওঁ'],
+  ['Nepali','म तिमीलाई माया गर्छु'],['Sinhala','මම ඔයාට ආදරෙයි'],['Sanskrit','त्वयि स्निह्यामि'],['Urdu','میں تم سے پیار کرتا ہوں'],
+  ['Sindhi','مان توسان پیار ڪريان ٿو'],['Konkani','हांव तुजो मोग करतां'],['Maithili','हम अहाँ सँ प्रेम करैत छी'],
+  ['Bhojpuri','हम तोहरा से प्यार करेनी'],
+  ['Spanish','Te amo'],['French','Je t’aime'],['German','Ich liebe dich'],['Italian','Ti amo'],
+  ['Portuguese','Eu te amo'],['Romanian','Te iubesc'],
+  ['Catalan','T’estimo'],['Galician','Quérote'],['Occitan','T’aimi'],['Corsican','Ti tengu caru'],
+  ['Sicilian','Ti amu'],['Neapolitan','Te voglio bene'],
+  ['Sardinian','Deo t’amo'],['Romansh','Jau t’am'],['Basque','Maite zaitut'],['Latin','Te amo'],
+  ['Dutch','Ik hou van jou'],['Afrikaans','Ek het jou lief'],
+  ['West Frisian','Ik hâld fan dy'],['Low German','Ik heff di leev'],['Luxembourgish','Ech hunn dech gär'],['Yiddish','איך האָב דיך ליב'],
+  ['Swedish','Jag älskar dig'],['Norwegian','Jeg elsker deg'],['Danish','Jeg elsker dig'],
+  ['Icelandic','Ég elska þig'],['Faroese','Eg elski teg'],
+  ['Finnish','Minä rakastan sinua'],['Estonian','Ma armastan sind'],['Hungarian','Szeretlek'],
+  ['Latvian','Es tevi mīlu'],['Lithuanian','Aš tave myliu'],
+  ['Polish','Kocham cię'],['Czech','Miluji tě'],['Slovak','Ľúbim ťa'],['Slovenian','Ljubim te'],
+  ['Croatian','Volim te'],['Serbian','Волим те'],
+  ['Bosnian','Volim te'],['Macedonian','Те сакам'],['Bulgarian','Обичам те'],['Russian','Я тебя люблю'],
+  ['Ukrainian','Я тебе кохаю'],['Belarusian','Я цябе кахаю'],
+  ['Albanian','Të dua'],['Greek','Σ’ αγαπώ'],['Armenian','Ես քեզ սիրում եմ'],['Georgian','მე შენ მიყვარხარ'],['Irish','Tá grá agam duit'],
+  ['Scottish Gaelic','Tha gaol agam ort'],['Welsh','Rwy’n dy garu di'],['Breton','Da garout a ran'],
+  ['Maltese','Inħobbok'],
+  ['Turkish','Seni seviyorum'],['Azerbaijani','Səni sevirəm'],['Uzbek','Men seni sevaman'],['Kazakh','Мен сені сүйемін'],['Kyrgyz','Мен сени сүйөм'],
+  ['Turkmen','Men seni söýýärin'],['Tatar','Мин сине яратам'],['Uyghur','مەن سېنى سۆيىمەن'],
+  ['Mongolian','Би чамд хайртай'],['Arabic','أحبك'],
+  ['Hebrew','אני אוהב אותך'],['Persian','دوستت دارم'],['Tajik','Ман туро дӯст медорам'],['Pashto','زه له تا سره مینه لرم'],['Kurdish','Ez ji te hez dikim'],
+  ['Chinese (Simplified)','我爱你'],['Chinese (Traditional)','我愛你'],['Japanese','愛してる'],['Korean','사랑해'],['Vietnamese','Anh yêu em'],['Thai','ฉันรักเธอ'],
+  ['Lao','ຂ້ອຍຮັກເຈົ້າ'],['Khmer','ខ្ញុំស្រលាញ់អ្នក'],['Burmese','ချစ်တယ်'],['Indonesian','Aku cinta kamu'],
+  ['Malay','Saya cintakan awak'],
+  ['Javanese','Aku tresna marang kowe'],['Sundanese','Abdi bogoh ka anjeun'],['Filipino','Mahal kita'],
+  ['Cebuano','Gihigugma ko ikaw'],['Ilocano','Ay-ayatenka'],
+  ['Malagasy','Tiako ianao'],['Hawaiian','Aloha au iā ʻoe'],['Māori','Aroha ana au ki a koe'],
+  ['Samoan','Ou te alofa iā te oe'],['Swahili','Nakupenda'],
+  ['Zulu','Ngiyakuthanda'],['Xhosa','Ndiyakuthanda'],['Shona','Ndinokuda'],['Yoruba','Mo nífẹ̀ẹ́ rẹ'],
+  ['Amharic','እወድሃለሁ'],['Esperanto','Mi amas vin'],
+  ['Igbo','A hụrụ m gị n’anya'],['Somali','Waan ku jeclahay'],['Haitian Creole','Mwen renmen ou'],
+  ['Guarani','Rohayhu'],['Quechua','Munakuyki']
+];
+
+/* ============================================================
+3. SMALL HELPERS
+============================================================ */
+const $ = id => document.getElementById(id);
+const clamp = (x,a=0,b=1) => Math.min(b,Math.max(a,x));
+const ease = x => { x=clamp(x); return x*x*(3-2*x); };
+let seed = 7; const rnd = () => { seed=(seed*16807)%2147483647; return seed/2147483647; };
+const shuffle = a => { for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+
+/* ============================================================
+4. WORD ATLAS: iOS-safe 2048x2048 RGBA texture
+============================================================ */
+const COLS=4, ROWS=Math.ceil(PHRASES.length/COLS);
+function makeAtlas(renderer){
+  const W=512, H=Math.floor(W*4/ROWS), cv=document.createElement('canvas');
+  cv.width=W*COLS; cv.height=W*4;
+  const g=cv.getContext('2d'); g.fillStyle='#000'; g.fillRect(0,0,cv.width,cv.height);
+  g.fillStyle='#fff'; g.textBaseline='middle'; g.textAlign='center';
+  const info=PHRASES.map(([,p],i)=>{
+    let px=H*.68; const font=()=>g.font=`700 ${px}px "Cormorant Garamond","Noto Serif",Georgia,serif`; font();
+    let w=g.measureText(p).width; const max=W*.94;
+    if(w>max){px*=max/w;font();w=g.measureText(p).width;}
+    const cx=(i%COLS+.5)*W, cy=(Math.floor(i/COLS)+.5)*H;
+    g.fillText(p,cx,cy);
+    const half=(w/2+H*.08);
+    return {aspect:half*2/H, u:cx/cv.width, v:1-cy/cv.height, hu:half/cv.width, hv:H*.5/cv.height};
+  });
+  const t=new THREE.CanvasTexture(cv);
+  t.format=THREE.RGBAFormat;
+  t.generateMipmaps=true;
+  t.minFilter=THREE.LinearMipmapLinearFilter;
+  t.anisotropy=Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  return {tex:t,info};
+}
+
+/* ============================================================
+5. THE FLOWER'S SKELETON
+============================================================ */
+const PARTS=[]; const STEM=3.5, STEM_R=.062;
+const part=(o)=>PARTS.push(Object.assign({y:0,late:0,tone:0},o));
+[
+  [8,1.78,.80, 1.02,-1.50, 1.62, .42],
+  [8,1.66,.76,  .95,-1.50, 1.36, .12],
+  [7,1.48,.70,  .85,-1.42, 1.08,-.16],
+  [7,1.26,.60,  .70,-1.05,  .82,-.40],
+  [6,1.02,.48,  .58,-.95,   .56,-.55],
+  [4, .76,.36,  .42,-.80,   .32,-.55]
+].forEach(([n,L,W,a,b,c,d],ring)=>{
+  for(let i=0;i<n;i++) part({
+    kind:0,
+    az:(i+.5*(ring%2)+(rnd()-.5)*.35)/n*Math.PI*2+ring*.3,
+    L:L*(.94+rnd()*.12), W:W*(.94+rnd()*.12),
+    bud:[a,b], open:[c+(rnd()-.5)*.16,d+(rnd()-.5)*.25],
+    late:ring*.11+rnd()*.05, tone:ring/5
+  });
+});
+for(let i=0;i<5;i++) part({kind:1,az:i/5*6.283+.3,L:.62,W:.17,bud:[.9,-.5],open:[1.75,.5],y:-.01});
+part({kind:1,az:.5, L:1.25,W:.36,bud:[.25,.1],open:[.75,.75],y:-1.35});
+part({kind:1,az:3.5,L:1.40,W:.40,bud:[.25,.1],open:[.85,.70],y:-1.95});
+part({kind:1,az:1.9,L:1.10,W:.32,bud:[.25,.1],open:[.80,.80],y:-2.55});
+part({kind:2,az:0,L:STEM,W:Math.PI*STEM_R,bud:[0,0],open:[0,0],y:-STEM});
+
+const width=(p,t)=> p.kind===2?p.W : p.kind===1? p.W*2.6*Math.sqrt(t)*(1-t) : p.W*Math.pow(t,.6)*Math.sqrt(Math.max(0,1-Math.pow(t,5)))*1.12;
+
+function layWords(h,info){
+  const out=[], order=shuffle(info.map((_,i)=>i)); let k=0;
+  const next=()=>order[k++%order.length];
+  PARTS.forEach((p,pi)=>{
+    const line=h*.80;
+    const n=Math.floor(p.W*1.1/line);
+    for(let j=-n;j<=n;j++){
+      const x=j*line; if(p.kind===2&&(j===n)) continue;
+      let t=.02+rnd()*.04;
+      while(t<.995){
+        const id=next(), len=info[id].aspect*h/p.L;
+        if(t+len>1) { t+=.02; if(t>.97)break; continue; }
+        if(Math.abs(x)+h*.25<Math.min(width(p,t),width(p,t+len))){ out.push([pi,id,t+len/2,x,0]); t+=len; }
+        else t+=.012;
+      }
+    }
+    if(p.kind!==2) for(const s of[-1,1]){ let t=.12; while(t<.9){ const id=next(),len=info[id].aspect*h/p.L; if(t+len>.93)break; out.push([pi,id,t+len/2,0,s]); t+=len; } }
+  });
+  return out;
+}
+
+/* ============================================================
+6. SHADERS: iOS-compatible (no gl_InstanceID, no alphaToCoverage)
+============================================================ */
+const COMMON=`
+precision highp float;
+uniform float uOpen,uTime; 
+attribute vec4 aA;
+attribute vec4 aB;
+attribute vec3 aK;
+float widthAt(float t){ t=clamp(t,0.,1.);
+  if(aK.x>1.5) return aA.w;
+  if(aK.x>.5) return aA.w*2.6*sqrt(t)*(1.-t);
+  return aA.w*pow(t,.6)*sqrt(max(0.,1.-pow(t,5.)))*1.12; }
+vec3 stemAt(float y){ return vec3(.13*sin(y*.9),y,.09*sin(y*.7)); }
+float openness(){ float o=clamp((uOpen-aK.y*.9)/(1.-.55),0.,1.); return o*o*(3.-2.*o); }
+vec3 surf(float t,float x,float o){
+  if(aK.x>1.5){ float a=x/${STEM_R}; return stemAt(aA.y+t*aA.z)+${STEM_R}*vec3(cos(a),0.,sin(a)); }
+  float L=aA.z, p0=mix(aB.x,aB.z,o), k=mix(aB.y,aB.w,o);
+  p0+=sin(uTime*.7+aA.x*2.)*.012*o;
+  if(abs(k)<.01) k=.01;
+  float p1=p0+k*t;
+  float r=L*(cos(p0)-cos(p1))/k+.045, y=L*(sin(p1)-sin(p0))/k;
+  vec2 N=vec2(-cos(p1),sin(p1));
+  float Rc=aK.x>.5?mix(.35,.9,o):mix(.62,1.25,o), a=x/Rc;
+  float e=x/max(aA.w,.01);
+  float d=Rc*(1.-cos(a));
+  if(aK.x<.5) d+=(.25+.75*o)*t*t*(.035*sin(e*6.+aA.x*9.)+.03*sin(e*11.+t*5.+aA.x*5.)*abs(e)+.03*sin(t*9.+aA.x*4.));
+  r+=N.x*d; y+=N.y*d;
+  float z=Rc*sin(a), c=cos(aA.x), s=sin(aA.x);
+  return stemAt(aA.y)+vec3(r*c-z*s,y,r*s+z*c);
+}
+vec3 normalAt(float t,float x,float o){ vec3 p=surf(t,x,o); return normalize(cross(surf(t+.02,x,o)-p,surf(t,x+.02,o)-p)); }
+float shade(vec3 n,vec3 p){ vec3 v=normalize(cameraPosition-p); if(dot(n,v)<0.) n=-n;
+  float l=dot(n,normalize(vec3(.35,.9,.45))); return .62+.38*l; }
+`;
+
+const WORD_VS=COMMON+`
+attribute vec4 aW;
+attribute vec4 aUV;
+attribute vec4 aR;
+attribute float aId;
+uniform float uFly,uPick; varying vec2 vC; varying vec4 vUV; varying vec3 vCol; varying float vGlow; varying vec3 vId;
+uniform vec3 cA,cB,cLA,cLB,cG,cGL;
+void main(){
+  float o=openness(), p=clamp((uFly-aR.x)/1.5,0.,1.); p=1.-pow(1.-p,3.);
+  vec2 q=position.xy*2.; vC=q; vUV=aUV;
+  float t=aW.x+q.x*aW.z/aA.z, x=aR.z==0.?aW.y+q.y*aW.w:aR.z*(widthAt(t)-aW.w*.5)+q.y*aW.w;
+  vec3 s=surf(t,x,o);
+  float side=aR.y<.5?-1.:1.;
+  vec3 far=vec3(side*(2.5+aR.w*6.),-2.8+fract(aR.y*17.)*6.4,(fract(aR.w*31.)-.5)*5.);
+  vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+  vec3 home=surf(aW.x,aW.y,o), turn=(right*q.x*aW.z+up*q.y*aW.w)*(1.2+2.6*pow(fract(aR.w*7.),3.))*smoothstep(0.,.12,p);
+  float land=smoothstep(.72,1.,p);
+  vec3 w=mix(far,home,p)+turn*(1.-land)+(s-home)*land;
+  if(uFly<aR.x) w=vec3(0.,-99.,0.);
+  vec3 n=normalAt(aW.x,aW.y,o);
+  float e=abs(x)/max(widthAt(aW.x),.01), tip=clamp(.12+.62*aW.x*aW.x+.22*e*e*e-.12*aK.z+(aR.w-.5)*.22+(aR.z!=0.?.25:0.),0.,1.);
+  vec3 base=aK.x<.5?mix(cA,cB,tip):mix(cLA,cLB,clamp(tip+.15,0.,1.));
+  vCol=base*shade(n,s)*(aK.x<.5?mix(.62,1.08,smoothstep(.05,.7,aW.x)):1.);
+  vGlow=1.-smoothstep(.55,1.,p); vCol=mix(vCol,aK.x<.5?cG:cGL,vGlow);
+  vId=vec3(mod(aId,256.),mod(floor(aId/256.),256.),floor(aId/65536.))/255.;
+  gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+}`;
+
+const WORD_FS=`precision highp float; uniform sampler2D uTex; uniform float uPick;
+varying vec2 vC; varying vec4 vUV; varying vec3 vCol; varying float vGlow; varying vec3 vId;
+void main(){
+  if(uPick>.5){ gl_FragColor=vec4(vId,1.); return; }
+  vec2 c=vC; if(!gl_FrontFacing&&vGlow<.5) c.x=-c.x;
+  float a=texture2D(uTex,vUV.xy+c*vUV.zw).r;
+  float w=max(fwidth(a),.08);
+  vec2 px=fwidth(vUV.xy+vC*vUV.zw)*2048.; float small=smoothstep(1.5,7.,max(px.x,px.y));
+  a=clamp((a-mix(.36,.12,small))/w+.5,0.,1.); if(a<.18) discard;
+  gl_FragColor=vec4(vCol,a);
+}`;
+
+const FILL_VS=COMMON+`
+uniform vec3 cS,cSL,cBg; uniform float uFill; varying vec3 vCol;
+void main(){ float o=openness(), t=mix(.0,.992,position.x), x=position.y*widthAt(t)*.985;
+  vec3 s=surf(t,x,o);
+  vCol=mix(cBg,aK.x<.5?cS:cSL,uFill*(.35+.5*t)*(.4+.6*shade(normalAt(t,x,o),s)));
+  s+=normalize(s-cameraPosition)*.014; gl_Position=projectionMatrix*viewMatrix*vec4(s,1.); }`;
+
+const FILL_FS=`precision highp float; varying vec3 vCol; uniform float uPick; void main(){ gl_FragColor=uPick>.5?vec4(0.,0.,0.,1.):vec4(vCol,1.); }`;
+
+/* ============================================================
+7. BUILD IT
+============================================================ */
+async function start(){
+  $('msg').textContent=CONFIG.message;
+  const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true,powerPreference:'high-performance'});
+  renderer.outputColorSpace=THREE.LinearSRGBColorSpace; THREE.ColorManagement.enabled=false;
+  const all=PHRASES.map(p=>p[1]).join('');
+  try{ await Promise.race([document.fonts.load('700 48px "Cormorant Garamond"',all),new Promise(r=>setTimeout(r,3000))]); }catch(e){}
+  const {tex,info}=makeAtlas(renderer);
+  let lo=.012,hi=.12,list;
+  for(let i=0;i<14;i++){ const h=(lo+hi)/2; seed=99; list=layWords(h,info); list.h=h; if(list.length>CONFIG.words) lo=h; else hi=h; }
+  seed=99; list=layWords(lo,info); const H=lo;
+  shuffle(list); list.length=Math.min(list.length,CONFIG.words);
+  const N=list.length, seen=new Set(list.map(w=>PHRASES[w[1]][0])).size;
+  const geo=new THREE.InstancedBufferGeometry(), plane=new THREE.PlaneGeometry(1,1,4,1);
+  geo.index=plane.index; geo.setAttribute('position',plane.attributes.position); geo.instanceCount=N;
+  const buf={aA:4,aB:4,aK:3,aW:4,aUV:4,aR:4,aId:1}, data={}; for(const k in buf) data[k]=new Float32Array(N*buf[k]);
+  const putPart=(d,i,p)=>{ d.aA.set([p.az,p.y,p.L,p.W],i*4); d.aB.set([...p.bud,...p.open],i*4); d.aK.set([p.kind,p.late,p.tone],i*3); };
+  const arrivals=[];
+  list.forEach(([pi,id,t,x,edge],i)=>{ const p=PARTS[pi],f=info[id];
+    putPart(data,i,p);
+    data.aW.set([t,x,f.aspect*H/2,H/2],i*4);
+    data.aUV.set([f.u,f.v,f.hu,f.hv],i*4);
+    data.aId[i]=i+1;
+    const when = p.kind===2 ? t*1.3+rnd()*.5 : p.kind===1 ? .8+rnd()*2 : .5+Math.pow(rnd(),.8)*(2.2+t*1.4);
+    arrivals.push(when+1.3); data.aR.set([when,rnd(),edge,rnd()],i*4);
+  });
+  arrivals.sort((a,b)=>a-b);
+  for(const k in buf) geo.setAttribute(k,new THREE.InstancedBufferAttribute(data[k],buf[k]));
+  const U={uOpen:{value:0},uTime:{value:0},uFly:{value:0},uFill:{value:0},uPick:{value:0},uTex:{value:tex}};
+  for(const k of['cA','cB','cLA','cLB','cG','cGL','cBg','cS','cSL']) U[k]={value:new THREE.Color()};
+  const words=new THREE.Mesh(geo,new THREE.ShaderMaterial({
+    uniforms:U,
+    vertexShader:WORD_VS,
+    fragmentShader:WORD_FS,
+    side:THREE.DoubleSide,
+    transparent:true,
+    depthWrite:false,
+    extensions:{derivatives:true}
+  }));
+  const fg=new THREE.InstancedBufferGeometry(), gp=new THREE.PlaneGeometry(1,2,24,14); gp.translate(.5,0,0);
+  fg.index=gp.index; fg.setAttribute('position',gp.attributes.position); fg.instanceCount=PARTS.length;
+  const fd={aA:new Float32Array(PARTS.length*4),aB:new Float32Array(PARTS.length*4),aK:new Float32Array(PARTS.length*3)};
+  PARTS.forEach((p,i)=>putPart(fd,i,p)); for(const k in fd) fg.setAttribute(k,new THREE.InstancedBufferAttribute(fd[k],buf[k]));
+  const fill=new THREE.Mesh(fg,new THREE.ShaderMaterial({uniforms:U,vertexShader:FILL_VS,fragmentShader:FILL_FS,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:60}));
+  words.frustumCulled=fill.frustumCulled=false;
+  const scene=new THREE.Scene(); scene.add(fill,words);
+  let light=CONFIG.startLight;
+  function paint(){ const c=light?CONFIG.light:CONFIG.dark;
+    U.cA.value.set(c.petalA);U.cB.value.set(c.petalB);U.cLA.value.set(c.leafA);U.cLB.value.set(c.leafB);U.cG.value.set(c.glow);U.cGL.value.set(c.glowLeaf);U.cBg.value.set(c.bg);U.cS.value.set(c.skin);U.cSL.value.set(c.skinLeaf);
+    renderer.setClearColor(c.bg,1); document.documentElement.classList.toggle('light',light); document.documentElement.style.setProperty('--bg',c.bg); $('theme').textContent=light?'Dark':'Light'; }
+  paint(); $('theme').onclick=()=>{light=!light;paint();};
+  const FILM=[
+    [0,  -.5, .08, 5.4, 0,.35,0],
+    [5,   .0, .12, 5.0, 0,.40,0],
+    [8,   .7, .50, 7.0, 0,.45,0],
+    [11.5,1.5,.75, 6.4, 0,.15,0],
+    [14.5,2.2,.60, 1.5, .75,.50,.75],
+    [17,  2.6,.55, 1.6, .60,.55,.95],
+    [20.5,3.6,.45, 6.0, 0,.25,0],
+    [24,  4.4,.34, 8.8, 0,-.95,0]
+  ];
+  const END=24, cam=new THREE.PerspectiveCamera(35,1,.05,60);
+  const view={az:0,el:0,d:6,x:0,y:0,z:0}; let T=0, free=false, spin=0;
+  const filmAt=t=>{ let i=0; while(i<FILM.length-2&&t>FILM[i+1][0]) i++; const a=FILM[i],b=FILM[i+1],k=ease((t-a[0])/(b[0]-a[0])); const m=j=>a[j]+(b[j]-a[j])*k;
+    Object.assign(view,{az:m(1),el:m(2),d:m(3),x:m(4),y:m(5),z:m(6)}); };
+  function aim(){ const a=cam.aspect, fit=1+(Math.max(1,.86/a)-1)*clamp((view.d-1.5)/3), d=view.d*fit;
+    cam.position.set(view.x+d*Math.cos(view.el)*Math.sin(view.az),view.y+d*Math.sin(view.el),view.z+d*Math.cos(view.el)*Math.cos(view.az)); cam.lookAt(view.x,view.y,view.z); cam.updateMatrixWorld(); }
+  function size(){ const w=innerWidth||1,h=innerHeight||1; renderer.setPixelRatio(Math.min(devicePixelRatio||1,2)); renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix(); }
+  addEventListener('resize',size); size();
+  function frame(dt){
+    T+=dt; U.uTime.value=T; U.uFly.value=T; U.uOpen.value=ease((T-4.6)/5.6)*1.0; U.uFill.value=ease((T-2.5)/3);
+    if(!free&&T<=END) filmAt(T); else if(T>END&&!held) { free=true; view.az+=dt*.12*spin; spin=Math.min(1,spin+dt); }
+    aim();
+    let a=0,b=N; while(a<b){const m=(a+b)>>1; arrivals[m]<=T?a=m+1:b=m;} $('n').textContent=a.toLocaleString('en');
+    $('l').textContent=a<N?'times “I love you”':`times “I love you” in ${seen} languages`;
+    $('end').classList.toggle('on',T>END-1.5&&!$('word').classList.contains('on'));
+    renderer.render(scene,cam);
+  }
+  const c=$('c'), ptr=new Map(); let held=false,moved=0,gap=0,hide;
+  const zoom=k=>{ free=true; view.d=clamp(view.d*k,.7,14); };
+  c.onpointerdown=e=>{ c.setPointerCapture(e.pointerId); ptr.set(e.pointerId,[e.clientX,e.clientY]); held=true; if(ptr.size===1)moved=0; else moved=99; gap=0; };
+  c.onpointermove=e=>{ const p=ptr.get(e.pointerId); if(!p)return; const dx=e.clientX-p[0],dy=e.clientY-p[1]; ptr.set(e.pointerId,[e.clientX,e.clientY]);
+    if(ptr.size===1){ moved+=Math.abs(dx)+Math.abs(dy); if(moved>6){ free=true; view.az-=dx*.006; view.el=clamp(view.el+dy*.005,-1.2,1.5); } }
+    else { const [a,b]=[...ptr.values()], g=Math.hypot(a[0]-b[0],a[1]-b[1]); if(gap)zoom(gap/g); gap=g; } };
+  const up=e=>{ if(!ptr.delete(e.pointerId))return; gap=0; if(!ptr.size){ held=false; spin=0; if(e.type==='pointerup'&&moved<=6) pick(e.clientX,e.clientY); } };
+  c.onpointerup=up; c.onpointercancel=up;
+  c.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(e.deltaY*.001));},{passive:false});
+  const S=15, rt=new THREE.WebGLRenderTarget(S,S), px=new Uint8Array(S*S*4);
+  function pick(x,y){
+    cam.setViewOffset(innerWidth,innerHeight,x-S/2,y-S/2,S,S); U.uPick.value=1; const bg=renderer.getClearColor(new THREE.Color()).clone();
+    renderer.setClearColor(0,1); renderer.setRenderTarget(rt); renderer.render(scene,cam); renderer.readRenderTargetPixels(rt,0,0,S,S,px);
+    renderer.setRenderTarget(null); renderer.setClearColor(bg,1); U.uPick.value=0; cam.clearViewOffset();
+    let best=0,bd=1e9; for(let i=0;i<S*S;i++){ const id=px[i*4]+px[i*4+1]*256+px[i*4+2]*65536, d=Math.hypot(i%S-7,Math.floor(i/S)-7); if(id&&d<bd){bd=d;best=id;} }
+    if(!best||best>N) return; const [lang,text]=PHRASES[list[best-1][1]];
+    $('wt').textContent=text; $('wl').textContent=lang; $('end').classList.remove('on'); $('word').classList.add('on'); clearTimeout(hide); hide=setTimeout(()=>$('word').classList.remove('on'),2800);
+  }
+  $('replay').onclick=()=>{ T=0; free=false; spin=0; $('word').classList.remove('on'); };
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){ T=END; filmAt(END); }
+  let last=0; const loop=now=>{ const dt=Math.min(.05,(now-last)/1000||0); last=now; if(!window.__hold) frame(dt); requestAnimationFrame(loop); };
+  window.__seek=t=>{ T=t; free=false; frame(0); return {N,seen,H}; };
+  requestAnimationFrame(loop);
+}
+if(!window.THREE) $('fail').style.display='grid';
+else start().catch(e=>{ console.error(e); $('fail').style.display='grid'; });
+}
+</script>
+</body>
+</html>
